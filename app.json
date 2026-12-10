@@ -2,7 +2,7 @@
   "expo": {
     "name": "Hydration - Water Tracker",
     "slug": "drink-water-react",
-    "version": "2.0.0",
+    "version": "3.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -15,19 +15,8 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.drinkwater.app",
-      "buildNumber": "2.0.0",
-      "deploymentTarget": "15.0",
+      "buildNumber": "3",
       "infoPlist": {
-        "UIBackgroundModes": [
-          "fetch",
-          "fetch"
-        ],
-        "NSHealthShareUsageDescription": "This app needs access to your health data to track water intake.",
-        "NSHealthUpdateUsageDescription": "This app needs to update your health data with water intake.",
-        "UIRequiredDeviceCapabilities": [
-          "arm64",
-          "arm64"
-        ],
         "ITSAppUsesNonExemptEncryption": false
       }
     },
@@ -46,6 +35,14 @@
         "projectId": "d306c729-74d9-4548-90f7-e9a15ddda0f4"
       }
     },
-    "owner": "sina.soroush"
+    "owner": "sina.soroush",
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "color": "#0062CC"
+        }
+      ]
+    ]
   }
 }
