@@ -9,7 +9,7 @@ A water-intake tracker for iOS, Android and the web, built with Expo and TypeScr
 ![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178C6)
 ![Reanimated 4](https://img.shields.io/badge/Reanimated-4-7C3AED)
 
-**Live demo (web):** <https://drink-water-react--2ixhkbgqig.expo.app/>. It still serves the previous version until it is redeployed; [Deploy the web build](#deploy-the-web-build) shows how.
+**Live demo (web):** <https://drinkwater-ivory.vercel.app>, hosted on Vercel and redeployed on every push to `main`.
 
 > Screenshots of v3 are coming. The old v2 collage no longer matches the app, so it has been removed.
 
