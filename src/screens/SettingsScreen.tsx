@@ -4,6 +4,7 @@ import React, { isValidElement, useState } from 'react';
 import { Linking, StyleSheet, Switch, TextInput, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
+import { Columns } from '../components/ui/Columns';
 import { GlassCard } from '../components/ui/GlassCard';
 import { PressableScale } from '../components/ui/PressableScale';
 import { Screen } from '../components/ui/Screen';
@@ -88,114 +89,124 @@ export function SettingsScreen() {
 
   return (
     <Screen title="Settings">
-      <Group title="Hydration">
-        <Row
-          icon="flag"
-          label="Daily goal"
-          detail={`About ${Math.round(goalMl / 250)} glasses`}
-          control={
-            <Stepper
-              size="compact"
-              label="daily goal"
-              value={goalMl}
-              min={GOAL_MIN_ML}
-              max={GOAL_MAX_ML}
-              valueText={formatVolume(goalMl, unit)}
-              canDecrement={goalMl - step >= GOAL_MIN_ML}
-              canIncrement={goalMl + step <= GOAL_MAX_ML}
-              onDecrement={() => {
-                haptic.select();
-                setGoal(goalMl - step);
-              }}
-              onIncrement={() => {
-                haptic.select();
-                setGoal(goalMl + step);
-              }}
-            />
-          }
-        >
-          <View
-            accessibilityRole="radiogroup"
-            accessibilityLabel="Goal presets"
-            style={styles.presets}
-          >
-            {GOAL_PRESETS[unit].map((preset) => (
-              <PresetChip
-                key={preset}
-                // The unit is on the stepper right above, so the chips show the number alone.
-                label={formatVolume(preset, unit, false)}
-                accessibilityLabel={formatVolume(preset, unit)}
-                selected={Math.abs(preset - goalMl) < 2}
-                onPress={() => {
-                  haptic.select();
-                  setGoal(preset);
-                }}
+      {/* Landscape: two columns of groups, so the page is half as long. */}
+      <Columns
+        left={
+          <>
+            <Group title="Hydration">
+              <Row
+                icon="flag"
+                label="Daily goal"
+                detail={`About ${Math.round(goalMl / 250)} glasses`}
+                control={
+                  <Stepper
+                    size="compact"
+                    label="daily goal"
+                    value={goalMl}
+                    min={GOAL_MIN_ML}
+                    max={GOAL_MAX_ML}
+                    valueText={formatVolume(goalMl, unit)}
+                    canDecrement={goalMl - step >= GOAL_MIN_ML}
+                    canIncrement={goalMl + step <= GOAL_MAX_ML}
+                    onDecrement={() => {
+                      haptic.select();
+                      setGoal(goalMl - step);
+                    }}
+                    onIncrement={() => {
+                      haptic.select();
+                      setGoal(goalMl + step);
+                    }}
+                  />
+                }
+              >
+                <View
+                  accessibilityRole="radiogroup"
+                  accessibilityLabel="Goal presets"
+                  style={styles.presets}
+                >
+                  {GOAL_PRESETS[unit].map((preset) => (
+                    <PresetChip
+                      key={preset}
+                      // The unit is on the stepper right above, so the chips show the number alone.
+                      label={formatVolume(preset, unit, false)}
+                      accessibilityLabel={formatVolume(preset, unit)}
+                      selected={Math.abs(preset - goalMl) < 2}
+                      onPress={() => {
+                        haptic.select();
+                        setGoal(preset);
+                      }}
+                    />
+                  ))}
+                </View>
+              </Row>
+              <CupsRow />
+            </Group>
+
+            {remindersSupported ? (
+              <RemindersGroup />
+            ) : (
+              <Group title="Reminders">
+                <Row
+                  icon="notifications"
+                  label="Reminders"
+                  detail="Reminders use your phone’s notifications, so they’re available in the iOS and Android app, not in this web demo."
+                />
+              </Group>
+            )}
+          </>
+        }
+        right={
+          <>
+            <Group title="Preferences">
+              <Row icon="color-palette" label="Theme">
+                <SegmentedControl
+                  accessibilityLabel="Theme"
+                  segments={THEME_SEGMENTS}
+                  value={mode}
+                  onChange={(m) => {
+                    haptic.select();
+                    setMode(m);
+                  }}
+                />
+              </Row>
+              <Row
+                icon="swap-horizontal"
+                label="Units"
+                control={
+                  <View style={styles.unitControl}>
+                    <SegmentedControl
+                      accessibilityLabel="Volume unit"
+                      segments={UNIT_SEGMENTS}
+                      value={unit}
+                      onChange={(u) => {
+                        haptic.select();
+                        updateSettings({ unit: u });
+                      }}
+                    />
+                  </View>
+                }
               />
-            ))}
-          </View>
-        </Row>
-        <CupsRow />
-      </Group>
+            </Group>
 
-      {remindersSupported ? (
-        <RemindersGroup />
-      ) : (
-        <Group title="Reminders">
-          <Row
-            icon="notifications"
-            label="Reminders"
-            detail="Reminders use your phone’s notifications, so they’re available in the iOS and Android app, not in this web demo."
-          />
-        </Group>
-      )}
+            <Group title="Data" footer="Everything stays on this device. Nothing is uploaded.">
+              <PressableScale onPress={onReset} disabled={entries.length === 0} pressedScale={0.98}>
+                <Row
+                  icon="trash-outline"
+                  tone="danger"
+                  label="Delete all history"
+                  detail={
+                    entries.length === 0
+                      ? 'Nothing logged yet'
+                      : `${entries.length} ${entries.length === 1 ? 'drink' : 'drinks'} logged`
+                  }
+                />
+              </PressableScale>
+            </Group>
 
-      <Group title="Preferences">
-        <Row icon="color-palette" label="Theme">
-          <SegmentedControl
-            accessibilityLabel="Theme"
-            segments={THEME_SEGMENTS}
-            value={mode}
-            onChange={(m) => {
-              haptic.select();
-              setMode(m);
-            }}
-          />
-        </Row>
-        <Row
-          icon="swap-horizontal"
-          label="Units"
-          control={
-            <View style={styles.unitControl}>
-              <SegmentedControl
-                accessibilityLabel="Volume unit"
-                segments={UNIT_SEGMENTS}
-                value={unit}
-                onChange={(u) => {
-                  haptic.select();
-                  updateSettings({ unit: u });
-                }}
-              />
-            </View>
-          }
-        />
-      </Group>
-
-      <Group title="Data" footer="Everything stays on this device. Nothing is uploaded.">
-        <PressableScale onPress={onReset} disabled={entries.length === 0} pressedScale={0.98}>
-          <Row
-            icon="trash-outline"
-            tone="danger"
-            label="Delete all history"
-            detail={
-              entries.length === 0
-                ? 'Nothing logged yet'
-                : `${entries.length} ${entries.length === 1 ? 'drink' : 'drinks'} logged`
-            }
-          />
-        </PressableScale>
-      </Group>
-
-      <AboutFooter />
+            <AboutFooter />
+          </>
+        }
+      />
     </Screen>
   );
 }

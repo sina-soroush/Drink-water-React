@@ -1,16 +1,28 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
+
+import { ViewportContext } from './ui/Viewport';
 
 const ASPECT = 19.5 / 9;
 const BEZEL = 12;
-/** Below this width (a phone browser) the app fills the screen instead. */
-const MIN_FRAME_WIDTH = 500;
+/** A window shorter than this on either side (a phone, or a small window) gets the app itself. */
+const MIN_FRAME_SIDE = 500;
+
+/**
+ * A desktop browser: a mouse or trackpad drives it. Phones and tablets report a coarse
+ * pointer in either orientation, so turning one sideways never brings the frame back.
+ */
+const finePointer =
+  Platform.OS === 'web' &&
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(pointer: fine)').matches;
 
 /** Web-only: shows the app inside a phone frame on desktop browsers for the live demo. */
 export function IPhoneFrame({ children }: { children: React.ReactNode }) {
   const { width, height } = useWindowDimensions();
-  if (Platform.OS !== 'web' || width < MIN_FRAME_WIDTH) return <>{children}</>;
+  const framed = finePointer && Math.min(width, height) >= MIN_FRAME_SIDE;
 
   let frameWidth = Math.min(430, width * 0.95);
   let frameHeight = frameWidth * ASPECT;
@@ -18,6 +30,15 @@ export function IPhoneFrame({ children }: { children: React.ReactNode }) {
     frameHeight = height * 0.95;
     frameWidth = frameHeight / ASPECT;
   }
+  const screenWidth = frameWidth - BEZEL * 2;
+  const screenHeight = frameHeight - BEZEL * 2;
+  // The app inside the frame is a portrait phone, whatever shape the window is.
+  const screen = useMemo(
+    () => ({ width: screenWidth, height: screenHeight }),
+    [screenWidth, screenHeight],
+  );
+
+  if (!framed) return <>{children}</>;
 
   return (
     <View style={styles.page}>
@@ -28,7 +49,9 @@ export function IPhoneFrame({ children }: { children: React.ReactNode }) {
         end={{ x: 1, y: 1 }}
       />
       <View style={[styles.frame, { width: frameWidth, height: frameHeight }]}>
-        <View style={styles.screen}>{children}</View>
+        <View style={styles.screen}>
+          <ViewportContext.Provider value={screen}>{children}</ViewportContext.Provider>
+        </View>
         <View style={[styles.button, styles.power]} />
         <View style={[styles.button, styles.action]} />
         <View style={[styles.button, styles.volumeUp]} />

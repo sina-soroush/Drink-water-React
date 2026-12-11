@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import type { SharedValue } from 'react-native-reanimated';
 
+import { toScreenFrame } from '../../lib/layout';
+
 /**
  * Web build of `deviceMotion.ts`: the same values from the browser's `devicemotion`
  * event, so the water tilts in a phone's browser too. Desktop browsers send no motion
@@ -41,15 +43,29 @@ export function requestMotionAccess(): void {
     });
 }
 
+/**
+ * How far the screen is turned from the phone's natural (portrait) orientation: 0, 90,
+ * 180 or 270. Older iOS Safari has only the legacy `window.orientation` (−90 for 270).
+ */
+function readScreenAngle(): number {
+  const angle =
+    window.screen?.orientation?.angle ??
+    (window as unknown as { orientation?: number }).orientation ??
+    0;
+  return ((angle % 360) + 360) % 360;
+}
+
 /** Low-pass weight per event (about 60 a second): gravity changes slowly, shakes don't. */
 const SMOOTH = 0.15;
 
 export function MotionDriver({
   gravity,
   linear,
+  screenAngle,
 }: {
   gravity: SharedValue<Vec2>;
   linear: SharedValue<Vec2>;
+  screenAngle: SharedValue<number>;
 }) {
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -65,10 +81,15 @@ export function MotionDriver({
     const onMotion = (e: DeviceMotionEvent) => {
       const raw = e.accelerationIncludingGravity;
       if (raw?.x == null || raw.y == null) return;
-      if (!learned && Math.abs(raw.y) > 6 && Math.abs(raw.y) > Math.abs(raw.x)) {
-        sign = raw.y > 0 ? -1 : 1;
+      // The event's axes are fixed to the phone, but a phone on its side draws the page
+      // turned: readings are turned into the screen's frame before they are used.
+      const angle = readScreenAngle();
+      const seen = toScreenFrame({ x: raw.x, y: raw.y }, angle);
+      if (!learned && Math.abs(seen.y) > 6 && Math.abs(seen.y) > Math.abs(seen.x)) {
+        sign = seen.y > 0 ? -1 : 1;
         learned = true;
       }
+      // Smoothed in the phone's own frame, so turning the screen never smears the reading.
       const ax = sign * raw.x;
       const ay = sign * raw.y;
       if (primed) {
@@ -79,12 +100,14 @@ export function MotionDriver({
         gy = ay;
         primed = true;
       }
-      gravity.value = { x: gx, y: gy };
       const own = e.acceleration;
-      linear.value =
+      const lin =
         own?.x != null && own.y != null
           ? { x: sign * own.x, y: sign * own.y }
           : { x: ax - gx, y: ay - gy };
+      gravity.value = toScreenFrame({ x: gx, y: gy }, angle);
+      linear.value = toScreenFrame(lin, angle);
+      screenAngle.value = angle;
     };
     // Safari may only start sending events once permission arrives: listen again then.
     const listen = () => {
@@ -97,6 +120,6 @@ export function MotionDriver({
       onGranted.delete(listen);
       window.removeEventListener('devicemotion', onMotion);
     };
-  }, [gravity, linear]);
+  }, [gravity, linear, screenAngle]);
   return null;
 }

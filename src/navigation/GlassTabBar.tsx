@@ -8,6 +8,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GlassCard } from '../components/ui/GlassCard';
 import { Text } from '../components/ui/Text';
+import { useViewport } from '../components/ui/Viewport';
+import { isCompactRail, railWidth, TAB_BAR_PAD as PAD } from '../lib/layout';
 import { useTheme } from '../theme/ThemeProvider';
 import { HIT, motion, radius, space } from '../theme/tokens';
 
@@ -19,45 +21,62 @@ const ICONS: Record<string, { active: IconName; idle: IconName; label: string }>
   Settings: { active: 'settings', idle: 'settings-outline', label: 'Settings' },
 };
 
-const PAD = 6;
-
-/** Floating glass pill with a sliding highlight behind the active tab. */
+/**
+ * Floating glass pill with a sliding highlight behind the active tab. Portrait: a row at
+ * the bottom. Landscape: a rail on the left, each tab an icon over its label (icons alone
+ * on a narrow phone), so the short screen keeps its full height for content.
+ */
 export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const [width, setWidth] = useState(0);
-  const tabWidth = width > 0 ? (width - PAD * 2) / state.routes.length : 0;
+  const { width, landscape } = useViewport();
+  const compact = landscape && isCompactRail(width);
+  const [size, setSize] = useState({ w: 0, h: 0 });
+  const count = state.routes.length;
+  // The highlight slides along the bar: across it in portrait, down it in landscape.
+  const length = landscape ? size.h : size.w;
+  const step = length > 0 ? (length - PAD * 2) / count : 0;
 
-  const highlightStyle = useAnimatedStyle(
-    () => ({
-      transform: [
-        {
-          translateX: withTiming(state.index * tabWidth, {
-            duration: motion.enter,
-            easing: motion.easeOut,
-          }),
-        },
-      ],
-    }),
-    [state.index, tabWidth],
-  );
+  const highlightStyle = useAnimatedStyle(() => {
+    const offset = withTiming(state.index * step, {
+      duration: motion.enter,
+      easing: motion.easeOut,
+    });
+    return { transform: landscape ? [{ translateY: offset }] : [{ translateX: offset }] };
+  }, [state.index, step, landscape]);
 
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.host, { paddingBottom: Math.max(insets.bottom, space.md) }]}
+      style={
+        landscape
+          ? [styles.railHost, { left: insets.left + space.sm }]
+          : [styles.host, { paddingBottom: Math.max(insets.bottom, space.md) }]
+      }
     >
-      <GlassCard strong padding={0} radius={radius.pill} style={styles.bar}>
+      {/* Keyed by shape, so turning the phone lays the bar out afresh instead of sliding
+          the highlight from one axis to the other. */}
+      <GlassCard
+        key={landscape ? 'rail' : 'bar'}
+        strong
+        padding={0}
+        radius={radius.pill}
+        style={landscape ? { width: railWidth(width) } : styles.bar}
+      >
         <View
           accessibilityRole="tablist"
-          style={styles.row}
-          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+          style={landscape ? styles.column : styles.row}
+          onLayout={(e) => {
+            const { width, height } = e.nativeEvent.layout;
+            setSize({ w: width, h: height });
+          }}
         >
-          {tabWidth > 0 && (
+          {step > 0 && (
             <Animated.View
               style={[
                 styles.highlight,
-                { width: tabWidth, backgroundColor: colors.accentFill },
+                landscape ? { height: step, right: PAD } : { width: step, bottom: PAD },
+                { backgroundColor: colors.accentFill },
                 highlightStyle,
               ]}
             />
@@ -75,6 +94,7 @@ export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
                 key={route.key}
                 accessibilityRole="tab"
                 accessibilityState={{ selected: focused }}
+                aria-selected={focused}
                 accessibilityLabel={meta.label}
                 onPress={() => {
                   const event = navigation.emit({
@@ -87,12 +107,19 @@ export function GlassTabBar({ state, navigation }: BottomTabBarProps) {
                     navigation.navigate(route.name);
                   }
                 }}
-                style={styles.tab}
+                style={landscape ? [styles.railTab, compact && styles.railTabCompact] : styles.tab}
               >
                 <Ionicons name={focused ? meta.active : meta.idle} size={20} color={color} />
-                <Text variant="caption" style={{ color }}>
-                  {meta.label}
-                </Text>
+                {compact ? null : (
+                  <Text
+                    variant="caption"
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={landscape ? 1.2 : undefined}
+                    style={{ color }}
+                  >
+                    {meta.label}
+                  </Text>
+                )}
               </Pressable>
             );
           })}
@@ -111,12 +138,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: space.xl,
   },
+  railHost: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center' },
   bar: { width: '100%', maxWidth: 420 },
   row: { flexDirection: 'row', padding: PAD },
+  column: { padding: PAD },
   highlight: {
     position: 'absolute',
     top: PAD,
-    bottom: PAD,
     left: PAD,
     borderRadius: radius.pill,
   },
@@ -128,4 +156,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: space.sm,
   },
+  railTab: {
+    minHeight: 60,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 2,
+    paddingHorizontal: 2,
+  },
+  railTabCompact: { minHeight: HIT + 8 },
 });

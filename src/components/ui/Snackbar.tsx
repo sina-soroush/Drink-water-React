@@ -5,11 +5,13 @@ import Animated, { FadeInUp, FadeOutDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useTheme } from '../../theme/ThemeProvider';
+import { railSpace } from '../../lib/layout';
 import { HIT, motion, radius, space } from '../../theme/tokens';
 import { GlassCard } from './GlassCard';
 import { PressableScale } from './PressableScale';
 import { TAB_BAR_SPACE } from './Screen';
 import { Text } from './Text';
+import { useViewport } from './Viewport';
 
 export interface SnackMessage {
   id: number;
@@ -30,6 +32,7 @@ type Props = {
 export function Snackbar({ message, actionLabel, onAction, onDismiss, durationMs = 4500 }: Props) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const { width, landscape } = useViewport();
 
   useEffect(() => {
     if (!message) return;
@@ -43,9 +46,23 @@ export function Snackbar({ message, actionLabel, onAction, onDismiss, durationMs
   return (
     <View
       pointerEvents="box-none"
-      style={[styles.host, { bottom: insets.bottom + TAB_BAR_SPACE - space.sm }]}
+      style={
+        landscape
+          ? // No bar at the bottom: low on the screen, centred right of the rail.
+            [
+              styles.host,
+              styles.wideHost,
+              {
+                bottom: insets.bottom + space.lg,
+                left: insets.left + railSpace(width),
+                right: insets.right + space.xl,
+              },
+            ]
+          : [styles.host, { bottom: insets.bottom + TAB_BAR_SPACE - space.sm }]
+      }
     >
       <Animated.View
+        style={landscape && styles.wide}
         key={message.id}
         entering={FadeInUp.duration(motion.enter).easing(motion.easeOut)}
         exiting={FadeOutDown.duration(motion.exit)}
@@ -75,6 +92,8 @@ export function Snackbar({ message, actionLabel, onAction, onDismiss, durationMs
 
 const styles = StyleSheet.create({
   host: { position: 'absolute', left: space.lg, right: space.lg },
+  wideHost: { alignItems: 'center' },
+  wide: { width: '100%', maxWidth: 480 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

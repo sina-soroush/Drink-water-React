@@ -93,35 +93,41 @@ export function HistoryScreen() {
       : `Last 30 days. Average ${average} a day. Goal met on ${onGoal} days.`;
 
   return (
-    <Screen title="History" subtitle="Your last 30 days">
-      <GlassCard>
-        <SegmentedControl
-          accessibilityLabel="Chart range"
-          segments={RANGE_SEGMENTS}
-          value={range}
-          onChange={(r) => {
-            haptic.select();
-            setRange(r);
-          }}
-        />
-        <View style={styles.figures}>
-          <Figure label="Daily average" value={average} />
-          <Figure label="Days on goal" value={onGoal} align="end" />
-        </View>
-        <Text variant="caption" tone="tertiary" style={styles.rangeText}>
-          {formatDayRange(shown[0]?.day ?? today, today)}
-        </Text>
-        <HistoryChart
-          days={shown}
-          today={today}
-          unit={unit}
-          goalMl={goalMl}
-          accessibilityLabel={chartLabel}
-        />
-      </GlassCard>
-
-      <StreakStrip current={streaks.current} best={streaks.best} />
-
+    <Screen
+      title="History"
+      subtitle="Your last 30 days"
+      // Landscape: the chart and streaks stay in the left pane while the log scrolls.
+      side={
+        <>
+          <GlassCard>
+            <SegmentedControl
+              accessibilityLabel="Chart range"
+              segments={RANGE_SEGMENTS}
+              value={range}
+              onChange={(r) => {
+                haptic.select();
+                setRange(r);
+              }}
+            />
+            <View style={styles.figures}>
+              <Figure label="Daily average" value={average} />
+              <Figure label="Days on goal" value={onGoal} align="end" />
+            </View>
+            <Text variant="caption" tone="tertiary" style={styles.rangeText}>
+              {formatDayRange(shown[0]?.day ?? today, today)}
+            </Text>
+            <HistoryChart
+              days={shown}
+              today={today}
+              unit={unit}
+              goalMl={goalMl}
+              accessibilityLabel={chartLabel}
+            />
+          </GlassCard>
+          <StreakStrip current={streaks.current} best={streaks.best} />
+        </>
+      }
+    >
       {weeks.map((week) => (
         <WeekSection key={week.start} week={week} today={today} unit={unit} entries={entries} />
       ))}
@@ -279,8 +285,9 @@ function DayRow({
           <Text variant="callout" numberOfLines={1} style={styles.shrink}>
             {label}
           </Text>
+          {/* The leading space sits in the gap; it keeps the page text "Today 250 of…", not "Today250". */}
           <Text variant="caption" tone="secondary" style={styles.tabular}>
-            {formatVolume(totalMl, unit, false)} / {formatVolume(goalMl, unit)}
+            {` ${formatVolume(totalMl, unit, false)} of ${formatVolume(goalMl, unit)}`}
           </Text>
         </View>
         <View style={[styles.track, { backgroundColor: colors.track }]}>
@@ -311,7 +318,8 @@ function DayRow({
           accessibilityState={{ expanded }}
           // react-native-web 0.21 reads aria-* only; native reads both.
           aria-expanded={expanded}
-          accessibilityLabel={`${label}: ${formatVolume(totalMl, unit)} of ${formatVolume(goalMl, unit)}${met ? ', goal met' : ''}`}
+          // The visible text, word for word, so the spoken name contains it (WCAG 2.5.3).
+          accessibilityLabel={`${label}: ${formatVolume(totalMl, unit, false)} of ${formatVolume(goalMl, unit)}${met ? ', goal met' : ''}`}
           style={styles.dayRow}
         >
           {content}

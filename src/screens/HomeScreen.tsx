@@ -14,9 +14,11 @@ import { PressableScale } from '../components/ui/PressableScale';
 import { Screen } from '../components/ui/Screen';
 import { Snackbar, type SnackMessage } from '../components/ui/Snackbar';
 import { Text } from '../components/ui/Text';
+import { useViewport } from '../components/ui/Viewport';
 import { formatDayLong, formatTime } from '../lib/date';
+import { cupsPerRow } from '../lib/layout';
 import { haptic } from '../lib/feedback';
-import { formatVolume, unitLabel, type Unit } from '../lib/units';
+import { formatVolume, type Unit } from '../lib/units';
 import { useHydration } from '../store/HydrationProvider';
 import type { DrinkEntry } from '../store/types';
 import { useTheme } from '../theme/ThemeProvider';
@@ -27,6 +29,16 @@ const CARD_PADDING = space.xl;
 const BOTTLE_MIN = 112;
 const BOTTLE_MAX = 156;
 const BOTTLE_SHARE = 0.47;
+/**
+ * Landscape: the bottle is also held to this share of the screen's height (it is about
+ * 1.7 × as tall as it is wide), so the header and the card fit a 320–390 pt tall screen.
+ */
+const BOTTLE_HEIGHT_SHARE = 0.28;
+const BOTTLE_MIN_LANDSCAPE = 88;
+/** A cup button is at least this wide; four still share a row on a 360 pt phone (4 × 64 + 3 gaps). */
+const CUP_MIN = 64;
+/** Narrower than this, the drinks list drops its decorative drop so the amount never wraps. */
+const LIST_ICON_MIN = 280;
 
 export function HomeScreen() {
   const { colors } = useTheme();
@@ -45,9 +57,14 @@ export function HomeScreen() {
   const flood = useGoalFlood();
   const focus = useBottleFocus();
   const bottleRef = useRef<View>(null);
+  const { landscape, height } = useViewport();
   const [heroWidth, setHeroWidth] = useState(0);
+  const [cupsWidth, setCupsWidth] = useState(0);
+  const byWidth = Math.min(BOTTLE_MAX, Math.max(BOTTLE_MIN, (heroWidth || 300) * BOTTLE_SHARE));
   const bottleWidth = Math.round(
-    Math.min(BOTTLE_MAX, Math.max(BOTTLE_MIN, (heroWidth || 300) * BOTTLE_SHARE)),
+    landscape
+      ? Math.max(BOTTLE_MIN_LANDSCAPE, Math.min(byWidth, height * BOTTLE_HEIGHT_SHARE))
+      : byWidth,
   );
 
   const [splashKey, setSplashKey] = useState(0);
@@ -117,84 +134,90 @@ export function HomeScreen() {
       overlay={
         <Snackbar message={snack} actionLabel="Undo" onAction={onUndo} onDismiss={hideSnack} />
       }
-    >
-      <View style={styles.hero}>
-        <GlassCard padding={CARD_PADDING}>
-          <View style={styles.heroRow} onLayout={(e) => setHeroWidth(e.nativeEvent.layout.width)}>
-            <WaterBottle
-              ref={bottleRef}
-              width={bottleWidth}
-              fill={fill}
-              splashKey={splashKey}
-              onPress={() => focus.open(bottleRef)}
-              hidden={focus.covering}
-              accessibilityHint="Opens the bottle full screen"
-              accessibilityLabel="Water today"
-              accessibilityValueText={`${formatVolume(todayTotalMl, unit)} of ${formatVolume(goalMl, unit)}, ${percent} percent`}
-            />
-            <View style={styles.stats}>
-              <Text variant="overline" tone="tertiary">
-                Drunk today
-              </Text>
-              <View style={styles.totalRow}>
-                <RollingNumber
-                  value={formatVolume(todayTotalMl, unit, false)}
-                  fontSize={(bottleWidth >= 140 ? 38 : 34) - (todayTotalMl >= 10_000 ? 6 : 0)}
-                  color={colors.text}
-                  accessibilityLabel={formatVolume(todayTotalMl, unit)}
-                />
-                <Text variant="headline" tone="secondary" style={styles.totalUnit}>
-                  {unit}
+      // Cups and drinks still work in a 220 pt pane, so even a small phone gets two panes.
+      minMainWidth={220}
+      side={
+        <View style={styles.hero}>
+          <GlassCard padding={CARD_PADDING}>
+            <View style={styles.heroRow} onLayout={(e) => setHeroWidth(e.nativeEvent.layout.width)}>
+              <WaterBottle
+                ref={bottleRef}
+                width={bottleWidth}
+                fill={fill}
+                splashKey={splashKey}
+                onPress={() => focus.open(bottleRef)}
+                hidden={focus.covering}
+                accessibilityHint="Opens the bottle full screen"
+                accessibilityLabel="Water today"
+                accessibilityValueText={`${formatVolume(todayTotalMl, unit)} of ${formatVolume(goalMl, unit)}, ${percent} percent`}
+              />
+              <View style={styles.stats}>
+                <Text variant="overline" tone="tertiary">
+                  Drunk today
                 </Text>
-              </View>
-              <Text variant="callout" tone="secondary">
-                of {formatVolume(goalMl, unit)} goal
-              </Text>
+                <View style={styles.totalRow}>
+                  <RollingNumber
+                    value={formatVolume(todayTotalMl, unit, false)}
+                    fontSize={(bottleWidth >= 140 ? 38 : 34) - (todayTotalMl >= 10_000 ? 6 : 0)}
+                    color={colors.text}
+                    accessibilityLabel={formatVolume(todayTotalMl, unit)}
+                  />
+                  <Text variant="headline" tone="secondary" style={styles.totalUnit}>
+                    {unit}
+                  </Text>
+                </View>
+                <Text variant="callout" tone="secondary">
+                  of {formatVolume(goalMl, unit)} goal
+                </Text>
 
-              <View
-                style={[
-                  styles.percentPill,
-                  { backgroundColor: met ? colors.successSoft : colors.track },
-                ]}
-              >
-                <RollingNumber
-                  value={String(percent)}
-                  fontSize={17}
-                  color={met ? colors.success : colors.text}
-                  accessibilityLabel={`${percent} percent`}
-                />
-                <Text variant="headline" style={{ color: met ? colors.success : colors.text }}>
-                  %
-                </Text>
-              </View>
+                <View
+                  style={[
+                    styles.percentPill,
+                    { backgroundColor: met ? colors.successSoft : colors.track },
+                  ]}
+                >
+                  <RollingNumber
+                    value={String(percent)}
+                    fontSize={17}
+                    color={met ? colors.success : colors.text}
+                    accessibilityLabel={`${percent} percent`}
+                  />
+                  <Text variant="headline" style={{ color: met ? colors.success : colors.text }}>
+                    %
+                  </Text>
+                </View>
 
-              <View style={styles.statusRow}>
-                <Ionicons
-                  name={met ? 'checkmark-circle' : 'flag-outline'}
-                  size={16}
-                  color={met ? colors.success : colors.textSecondary}
-                />
-                <Text variant="caption" tone={met ? 'success' : 'secondary'} style={styles.flex}>
-                  {statusText}
-                </Text>
+                <View style={styles.statusRow}>
+                  <Ionicons
+                    name={met ? 'checkmark-circle' : 'flag-outline'}
+                    size={16}
+                    color={met ? colors.success : colors.textSecondary}
+                  />
+                  <Text variant="caption" tone={met ? 'success' : 'secondary'} style={styles.flex}>
+                    {statusText}
+                  </Text>
+                </View>
               </View>
             </View>
-          </View>
-        </GlassCard>
-        <Celebration
-          burstKey={burstKey}
-          originX={CARD_PADDING + g.W / 2}
-          originY={CARD_PADDING + g.bodyTop}
-        />
-      </View>
-
+          </GlassCard>
+          <Celebration
+            burstKey={burstKey}
+            originX={CARD_PADDING + g.W / 2}
+            originY={CARD_PADDING + g.bodyTop}
+          />
+        </View>
+      }
+    >
       <View style={styles.section}>
         <Text variant="overline" tone="tertiary">
           Add a drink
         </Text>
-        <View style={styles.cups}>
+        <View style={styles.cups} onLayout={(e) => setCupsWidth(e.nativeEvent.layout.width)}>
           {cups.map((ml) => (
-            <View key={ml} style={[styles.cupWrap, { flexBasis: cupBasis(cups.length) }]}>
+            <View
+              key={ml}
+              style={[styles.cupWrap, { flexBasis: cupBasis(cups.length, cupsWidth) }]}
+            >
               <CupButton
                 ml={ml}
                 unit={unit}
@@ -212,11 +235,12 @@ export function HomeScreen() {
 }
 
 /**
- * Up to four cups share one row; five or six split into two even rows (3 + 2, 3 + 3).
- * The basis leaves room for the gaps, and flexGrow then fills each row edge to edge.
+ * Up to four cups share one row; five or six split into two even rows (3 + 2, 3 + 3), and
+ * a narrow landscape pane evens out four as 2 + 2 (see `cupsPerRow`). The basis leaves
+ * room for the gaps, and flexGrow then fills each row edge to edge.
  */
-function cupBasis(count: number): `${number}%` {
-  const perRow = count <= 4 ? count : Math.ceil(count / 2);
+function cupBasis(count: number, rowWidth: number): `${number}%` {
+  const perRow = cupsPerRow(count, rowWidth, CUP_MIN, space.md);
   return `${Math.floor(100 / perRow) - 5}%`;
 }
 
@@ -252,10 +276,8 @@ function CupButton({
   // The smallest cup still shows some water; the largest is nearly full.
   const level = Math.round(30 + (ml / largest) * 55);
   return (
-    <PressableScale
-      onPress={onPress}
-      accessibilityLabel={`Add ${formatVolume(ml, unit, false)} ${unitLabel(unit)}`}
-    >
+    // The spoken name contains the visible "150 ml", so voice control can say what it sees.
+    <PressableScale onPress={onPress} accessibilityLabel={`Add ${formatVolume(ml, unit)}`}>
       <GlassCard padding={0} radius={radius.lg}>
         <View style={styles.cup}>
           <View style={[styles.glass, { borderColor: colors.accent }]}>
@@ -274,8 +296,9 @@ function CupButton({
             <Text variant="headline" style={styles.tabular} numberOfLines={1}>
               {formatVolume(ml, unit, false)}
             </Text>
+            {/* A real space, not only the row's gap, so the page text reads "150 ml". */}
             <Text variant="caption" tone="secondary">
-              {unit}
+              {` ${unit}`}
             </Text>
           </View>
         </View>
@@ -297,9 +320,11 @@ function DrinkList({
   onRemove: (entry: DrinkEntry) => void;
 }) {
   const { colors } = useTheme();
+  const [width, setWidth] = useState(0);
+  const showDrop = width === 0 || width >= LIST_ICON_MIN;
   const newestFirst = [...entries].reverse();
   return (
-    <GlassCard padding={0}>
+    <GlassCard padding={0} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       <View style={styles.listHeader}>
         <Text variant="headline">Today’s drinks</Text>
         {entries.length > 0 ? (
@@ -336,7 +361,7 @@ function DrinkList({
             >
               {formatTime(entry.ts)}
             </Text>
-            <Ionicons name="water" size={16} color={colors.accent} />
+            {showDrop ? <Ionicons name="water" size={16} color={colors.accent} /> : null}
             <Text variant="callout" style={styles.flex}>
               {formatVolume(entry.ml, unit)}
             </Text>
@@ -375,8 +400,7 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.sm },
   section: { gap: space.sm },
   cups: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
-  // Four cups still fit in one row on a 360 pt wide phone (4 × 64 + 3 gaps). See cupBasis.
-  cupWrap: { flexGrow: 1, minWidth: 64 },
+  cupWrap: { flexGrow: 1, minWidth: CUP_MIN },
   cup: {
     alignItems: 'center',
     gap: space.sm,
@@ -396,7 +420,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   glassWater: { width: '100%', borderTopWidth: 2 },
-  cupValue: { flexDirection: 'row', alignItems: 'baseline', gap: 3 },
+  cupValue: { flexDirection: 'row', alignItems: 'baseline' },
   tabular: { fontVariant: ['tabular-nums'] },
   cupBadge: {
     position: 'absolute',

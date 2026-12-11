@@ -51,10 +51,6 @@ export function goalStepMl(unit: Unit): number {
   return unit === 'ml' ? 250 : Math.round(ozToMl(8));
 }
 
-export function unitLabel(unit: Unit): string {
-  return unit === 'ml' ? 'millilitres' : 'ounces';
-}
-
 /** Short labels for chart bars: "750", "1.8L" or "61" (oz). */
 export function formatCompact(ml: number, unit: Unit): string {
   if (unit === 'oz') return String(Math.round(mlToOz(ml)));

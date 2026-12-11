@@ -7,12 +7,15 @@ import {
 } from 'react-native-reanimated';
 
 /**
- * The phone's motion for the full-screen bottle, in the device's frame and Reanimated's
- * (iOS) convention: x to the right, y up the screen, m/s².
+ * The phone's motion for the full-screen bottle, in the frame of the screen as it is drawn
+ * (Reanimated turns its readings with the interface, so landscape needs nothing more) and
+ * Reanimated's (iOS) convention: x to the right, y up the screen, m/s².
  *
  * - `gravity` points down: held upright it reads y ≈ −9.81.
  * - `linear` is what the phone's own movement adds, pointing the way the water is thrown
  *   (against the push).
+ * - `screenAngle` is the interface's orientation (0, 90, 180 or 270), written with each
+ *   gravity reading, so the bottle can tell the screen turning from the phone turning.
  *
  * `deviceMotion.web.ts` gives the same values from the browser's `devicemotion` event.
  */
@@ -32,16 +35,21 @@ const INCLUDES_GRAVITY = Platform.OS === 'ios';
 export function MotionDriver({
   gravity,
   linear,
+  screenAngle,
 }: {
   gravity: SharedValue<Vec2>;
   linear: SharedValue<Vec2>;
+  screenAngle: SharedValue<number>;
 }) {
   const grav = useAnimatedSensor(SensorType.GRAVITY, { interval: 'auto' });
   const accel = useAnimatedSensor(SensorType.ACCELEROMETER, { interval: 'auto' });
   useAnimatedReaction(
     () => grav.sensor.value,
     (v) => {
+      // Before its first reading the sensor reports zeros: keep the defaults until then.
+      if (v.x * v.x + v.y * v.y + v.z * v.z < 0.01) return;
       gravity.value = { x: v.x, y: v.y };
+      screenAngle.value = v.interfaceOrientation;
     },
   );
   useAnimatedReaction(

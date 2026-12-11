@@ -97,6 +97,8 @@ type Sim = {
   fingerY: number;
   fingerIn: boolean;
   started: boolean;
+  /** The screen's orientation angle at the last reading; −1 until the first one. */
+  screenAngle: number;
   /** This frame's surface (see fluid.ts). */
   dx: number;
   dy: number;
@@ -133,6 +135,7 @@ function newSim(): Sim {
     fingerY: 0,
     fingerIn: false,
     started: false,
+    screenAngle: -1,
     dx: 0,
     dy: 1,
     c: 0,
@@ -254,6 +257,7 @@ export function FluidBottle({
 
   const gravity = useSharedValue<Vec2>(UPRIGHT);
   const linear = useSharedValue<Vec2>(STILL);
+  const screenAngle = useSharedValue(-1);
   const touch = useSharedValue<Touch>({ x: 0, y: 0, down: false });
 
   const onFrame = useCallback(
@@ -266,6 +270,9 @@ export function FluidBottle({
         'worklet';
         // 1. Where gravity points.
         const gr = gravity.value;
+        const angle = screenAngle.value;
+        const screenTurned = s.screenAngle >= 0 && angle >= 0 && angle !== s.screenAngle;
+        s.screenAngle = angle;
         if (isStill) {
           s.theta = 0;
         } else if (gr.x * gr.x + gr.y * gr.y >= FLAT * FLAT) {
@@ -273,6 +280,10 @@ export function FluidBottle({
           let turn = raw - s.theta;
           turn -= 360 * Math.round(turn / 360);
           s.theta += turn;
+          // The screen rotated under the water (portrait ↔ landscape): gravity jumped a
+          // quarter turn in the screen's frame. Turn the surface with it, so the water
+          // stays level with the world instead of swinging round.
+          if (screenTurned && s.started) s.phi += turn;
         } else {
           s.theta = 360 * Math.round(s.theta / 360);
         }
@@ -366,6 +377,7 @@ export function FluidBottle({
       interactiveSv,
       gravity,
       linear,
+      screenAngle,
       touch,
       backD,
       frontD,
@@ -407,7 +419,7 @@ export function FluidBottle({
       style={[{ width: g.W, height: g.H }, Platform.OS === 'web' && noBrowserGestures]}
       {...handlers.props}
     >
-      {still ? null : <MotionDriver gravity={gravity} linear={linear} />}
+      {still ? null : <MotionDriver gravity={gravity} linear={linear} screenAngle={screenAngle} />}
       <BottleBack g={g} />
 
       <Animated.View style={[StyleSheet.absoluteFill, wetStyle]} pointerEvents="none">
@@ -487,13 +499,16 @@ function useFinger(touch: SharedValue<Touch>, enabled: boolean) {
   const origin = useRef({ x: 0, y: 0 });
   const down = useRef(false);
 
-  // The bottle has landed (no transform left), so where it is on screen is now fixed.
-  useEffect(() => {
-    if (!enabled) return;
+  // The bottle has landed (no transform left), so where it is on screen is now fixed,
+  // until the phone turns and it lands again: every touch measures it afresh too.
+  const measure = useCallback(() => {
     ref.current?.measureInWindow((x, y) => {
       origin.current = { x, y };
     });
-  }, [enabled]);
+  }, []);
+  useEffect(() => {
+    if (enabled) measure();
+  }, [enabled, measure]);
 
   const move = useCallback(
     (x: number, y: number) => {
@@ -512,6 +527,7 @@ function useFinger(touch: SharedValue<Touch>, enabled: boolean) {
         onStartShouldSetPanResponder: () => true,
         onMoveShouldSetPanResponder: () => true,
         onPanResponderGrant: (e) => {
+          measure();
           down.current = true;
           move(e.nativeEvent.pageX, e.nativeEvent.pageY);
         },
@@ -520,7 +536,7 @@ function useFinger(touch: SharedValue<Touch>, enabled: boolean) {
         onPanResponderTerminate: lift,
         onPanResponderTerminationRequest: () => false,
       }),
-    [move, lift],
+    [move, lift, measure],
   );
 
   // Lifting is not always reported when the view goes away mid-drag.
@@ -534,6 +550,9 @@ function useFinger(touch: SharedValue<Touch>, enabled: boolean) {
       onPointerDown: (e) => {
         const node = e.currentTarget as unknown as Element | null;
         node?.setPointerCapture?.(e.nativeEvent.pointerId);
+        // Synchronous on the web, so this very touch already uses where the bottle is now.
+        const box = node?.getBoundingClientRect?.();
+        if (box) origin.current = { x: box.left, y: box.top };
         down.current = true;
         move(e.nativeEvent.clientX, e.nativeEvent.clientY);
       },

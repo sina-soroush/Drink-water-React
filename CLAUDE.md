@@ -15,6 +15,7 @@ Expo SDK 54 water tracker in strict TypeScript: an animated bottle (Reanimated 4
 - Totals, streaks and averages are derived from `entries` and `goals`, never stored. A schema change means bumping `STORAGE_KEY` and migrating in `persistence.ts`, with a test.
 - Day keys are local dates from `src/lib/date.ts`. Never use `toISOString()` for a day.
 - Animate only `transform` and `opacity`, with Reanimated, and honour `useReducedMotion()`. The one exception is the full-screen bottle's water surface and depth gradient (`FluidBottle`, see design-style.md §6).
+- Layout switches on `useViewport().landscape`, and the sizes come from `useViewport()`. The breakpoints live in `src/lib/layout.ts` (design-style.md §6, Landscape).
 
 ## Traps
 
@@ -26,6 +27,7 @@ Expo SDK 54 water tracker in strict TypeScript: an animated bottle (Reanimated 4
 - Reanimated 4's `withSpring` defaults to mass 4, which makes a spring much bouncier. Always pass a full config from `motion` in `tokens.ts`.
 - babel-preset-expo adds the worklets plugin by itself. Don't add `react-native-reanimated/plugin`.
 - `TZ=...` has no effect on Node on Windows, so test time zones by mocking dates, not through the environment.
+- On a desktop browser `useWindowDimensions()` is the browser window, not the phone frame around the app. Read sizes from `useViewport()`.
 
 ## Docs
 

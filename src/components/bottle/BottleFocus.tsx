@@ -19,23 +19,24 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
-import { useSafeAreaInsets, type EdgeInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { haptic } from '../../lib/feedback';
+import { focusLanding, isLandscape, type Rect } from '../../lib/layout';
 import { formatVolume } from '../../lib/units';
 import { useHydration } from '../../store/HydrationProvider';
 import { useTheme } from '../../theme/ThemeProvider';
-import { motion, radius, space } from '../../theme/tokens';
+import { motion, radius } from '../../theme/tokens';
 import { GlassCard } from '../ui/GlassCard';
 import { PressableScale } from '../ui/PressableScale';
 import { requestMotionAccess } from './deviceMotion';
 import { FluidBottle } from './FluidBottle';
-import { bottleGeometry } from './geometry';
 
 /**
  * Tap the card's bottle and it flies to the middle of the screen, over everything (tab
- * bar included), to be tilted, shaken and stirred (`FluidBottle`). The round button at
- * the bottom, Escape (web) or Back (Android) flies it home again.
+ * bar included), to be tilted, shaken and stirred (`FluidBottle`). The round button (at
+ * the bottom; at the right edge in landscape), Escape (web) or Back (Android) flies it
+ * home again. Turning the phone while it is open lands it afresh in the new shape.
  *
  * A layer drawn over the app rather than a `Modal`: on the web a Modal is portalled to
  * the page's body, outside the phone frame of the desktop demo.
@@ -60,6 +61,11 @@ export function BottleFocusProvider({ children }: { children: React.ReactNode })
   const open = useCallback((next: Source) => {
     if (current.current) return;
     current.current = next;
+    // The app behind is hidden from screen readers in this same render. Focus must not stay
+    // inside it (Chrome then refuses aria-hidden), so let go of it now; Close takes it next.
+    if (Platform.OS === 'web' && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     requestMotionAccess();
     haptic.select();
     setSource(next);
@@ -91,23 +97,8 @@ export function BottleFocusProvider({ children }: { children: React.ReactNode })
   );
 }
 
-type Rect = { x: number; y: number; w: number; h: number };
-
-const CLOSE_SIZE = 64;
-/** On a tablet the bottle stops growing here. */
-const MAX_WIDTH = 400;
-/** Height over width; nearly constant, since the whole bottle scales with its width. */
-const ASPECT = bottleGeometry(200).H / 200;
-
-/** Centred in the space between the top inset and the close button. */
-function landing(w: number, h: number, insets: EdgeInsets): Rect {
-  const top = insets.top + space.xxl;
-  const bottom = insets.bottom + space.xl + CLOSE_SIZE + space.xxl;
-  const room = Math.max(120, h - top - bottom);
-  const width = Math.floor(Math.min(MAX_WIDTH, w - space.xxxl * 2, room / ASPECT));
-  const height = bottleGeometry(width).H;
-  return { x: (w - width) / 2, y: top + (room - height) / 2, w: width, h: height };
-}
+/** How far the close button travels in with the flight. */
+const CLOSE_SLIDE = 16;
 
 function FocusLayer({
   source,
@@ -133,7 +124,13 @@ function FocusLayer({
   const p = useSharedValue(0);
   const shown = useSharedValue(0);
   const from = useSharedValue<Rect>({ x: 0, y: 0, w: 1, h: 1 });
-  const to = useMemo(() => (size ? landing(size.w, size.h, insets) : null), [size, insets]);
+  // The layer's own size (inside the desktop phone frame too) decides the shape.
+  const landscape = size ? isLandscape(size.w, size.h) : false;
+  const layout = useMemo(
+    () => (size ? focusLanding(size.w, size.h, insets, landscape) : null),
+    [size, insets, landscape],
+  );
+  const to = layout?.bottle ?? null;
 
   const onLayout = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
@@ -207,9 +204,12 @@ function FocusLayer({
     return () => sub.remove();
   }, [close]);
 
+  // Focus moves into the dialog as soon as Close is drawn, not when the flight ends, so it is
+  // never left on the page behind. Once is enough: a rotation re-lays Close out in place.
+  const hasClose = layout !== null;
   useEffect(() => {
-    if (landed && Platform.OS === 'web') closeRef.current?.focus();
-  }, [landed]);
+    if (hasClose && Platform.OS === 'web') closeRef.current?.focus();
+  }, [hasClose]);
 
   const flight = useAnimatedStyle(() => {
     // Reduce Motion: no flight, the bottle fades in where it lands.
@@ -227,13 +227,14 @@ function FocusLayer({
     };
   }, [to, reduceMotion]);
   const backdrop = useAnimatedStyle(() => ({ opacity: p.value }));
-  const button = useAnimatedStyle(
-    () => ({
+  // It comes in from the edge it sits on: up from the bottom, or in from the right.
+  const button = useAnimatedStyle(() => {
+    const slide = (1 - p.value) * CLOSE_SLIDE;
+    return {
       opacity: p.value,
-      transform: reduceMotion ? [] : [{ translateY: (1 - p.value) * 16 }],
-    }),
-    [reduceMotion],
-  );
+      transform: reduceMotion ? [] : landscape ? [{ translateX: slide }] : [{ translateY: slide }],
+    };
+  }, [reduceMotion, landscape]);
 
   const fill = goalMl > 0 ? todayTotalMl / goalMl : 0;
   const valueText = `${formatVolume(todayTotalMl, settings.unit)} of ${formatVolume(goalMl, settings.unit)}, ${Math.round(fill * 100)} percent`;
@@ -272,18 +273,29 @@ function FocusLayer({
         </Animated.View>
       ) : null}
 
-      <Animated.View
-        style={[styles.closeHost, { bottom: insets.bottom + space.xl }, button]}
-        pointerEvents="box-none"
-      >
-        <PressableScale ref={closeRef} onPress={close} accessibilityLabel="Close">
-          <GlassCard strong padding={0} radius={radius.pill}>
-            <View style={styles.close}>
-              <Ionicons name="close" size={28} color={colors.text} />
-            </View>
-          </GlassCard>
-        </PressableScale>
-      </Animated.View>
+      {layout ? (
+        <Animated.View
+          style={[
+            styles.closeHost,
+            {
+              left: layout.close.x,
+              top: layout.close.y,
+              width: layout.close.w,
+              height: layout.close.h,
+            },
+            button,
+          ]}
+          pointerEvents="box-none"
+        >
+          <PressableScale ref={closeRef} onPress={close} accessibilityLabel="Close">
+            <GlassCard strong padding={0} radius={radius.pill}>
+              <View style={[styles.close, { width: layout.close.w, height: layout.close.h }]}>
+                <Ionicons name="close" size={28} color={colors.text} />
+              </View>
+            </GlassCard>
+          </PressableScale>
+        </Animated.View>
+      ) : null}
     </View>
   );
 }
@@ -292,11 +304,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   // Scaled from its top-left corner, so the flight maths is a plain lerp of the two rects.
   bottle: { position: 'absolute', transformOrigin: '0 0' },
-  closeHost: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  close: {
-    width: CLOSE_SIZE,
-    height: CLOSE_SIZE,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  closeHost: { position: 'absolute' },
+  close: { alignItems: 'center', justifyContent: 'center' },
 });
